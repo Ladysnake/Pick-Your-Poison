@@ -12,13 +12,10 @@ import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityTypeBuilder;
 import net.fabricmc.fabric.api.tag.convention.v1.ConventionalBiomeTags;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.DispenserBlock;
+import net.minecraft.block.dispenser.ItemDispenserBehavior;
 import net.minecraft.block.dispenser.ProjectileDispenserBehavior;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityDimensions;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.SpawnGroup;
-import net.minecraft.entity.SpawnRestriction;
+import net.minecraft.component.type.FoodComponent;
+import net.minecraft.entity.*;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.effect.StatusEffect;
@@ -26,23 +23,22 @@ import net.minecraft.entity.effect.StatusEffectCategory;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemGroups;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.SpawnEggItem;
+import net.minecraft.item.*;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Rarity;
+import net.minecraft.util.math.BlockPointer;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Position;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.Nullable;
 import org.ladysnake.pickyourpoison.common.entity.PoisonDartEntity;
 import org.ladysnake.pickyourpoison.common.entity.PoisonDartFrogEntity;
@@ -50,6 +46,8 @@ import org.ladysnake.pickyourpoison.common.item.PoisonDartFrogBowlItem;
 import org.ladysnake.pickyourpoison.common.item.ThrowingDartItem;
 import org.ladysnake.pickyourpoison.common.statuseffect.EmptyStatusEffect;
 import org.ladysnake.pickyourpoison.common.statuseffect.NumbnessStatusEffect;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import software.bernie.geckolib.GeckoLib;
 
 import java.io.BufferedReader;
@@ -65,27 +63,27 @@ import java.util.stream.Stream;
 public class PickYourPoison implements ModInitializer {
     public static final String MODID = "pickyourpoison";
     // STATUS EFFECTS
-    public static final StatusEffect VULNERABILITY = registerStatusEffect("vulnerability", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0xFF891C));
+    public static final RegistryEntry<StatusEffect> VULNERABILITY = registerStatusEffect("vulnerability", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0xFF891C));
     //    public static final ArrayList<UUID> FROGGY_PLAYERS = new ArrayList<>();
-    public static final StatusEffect COMATOSE = registerStatusEffect("comatose", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0x35A2F3));
-    public static final StatusEffect NUMBNESS = registerStatusEffect("numbness", new NumbnessStatusEffect(StatusEffectCategory.HARMFUL, 0x62B229));
-    public static final StatusEffect TORPOR = registerStatusEffect("torpor", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0xD8C0B8));
-    public static final StatusEffect BATRACHOTOXIN = registerStatusEffect("batrachotoxin", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0xEAD040));
-    public static final StatusEffect STIMULATION = registerStatusEffect("stimulation", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0xD85252).addAttributeModifier(EntityAttributes.GENERIC_MOVEMENT_SPEED, "91AEAA56-376B-4498-935B-2F7F68070635", 0.2f, EntityAttributeModifier.Operation.MULTIPLY_TOTAL));
+    public static final RegistryEntry<StatusEffect> COMATOSE = registerStatusEffect("comatose", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0x35A2F3));
+    public static final RegistryEntry<StatusEffect> NUMBNESS = registerStatusEffect("numbness", new NumbnessStatusEffect(StatusEffectCategory.HARMFUL, 0x62B229));
+    public static final RegistryEntry<StatusEffect> TORPOR = registerStatusEffect("torpor", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0xD8C0B8));
+    public static final RegistryEntry<StatusEffect> BATRACHOTOXIN = registerStatusEffect("batrachotoxin", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0xEAD040));
+    public static final RegistryEntry<StatusEffect> STIMULATION = registerStatusEffect("stimulation", new EmptyStatusEffect(StatusEffectCategory.HARMFUL, 0xD85252).addAttributeModifier(EntityAttributes.GENERIC_MOVEMENT_SPEED, Identifier.of("91aeaa56-376b-4498-935b-2f7f68070635"), 0.2f, EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL)); // TODO not sure about this
     public static final boolean isTrinketsLoaded = FabricLoader.getInstance().isModLoaded("trinkets");
     // ENTITIES
     public static final EntityType<PoisonDartFrogEntity> POISON_DART_FROG = FabricEntityTypeBuilder.createMob()
             .entityFactory(PoisonDartFrogEntity::new)
             .spawnGroup(SpawnGroup.CREATURE)
             .dimensions(EntityDimensions.changing(0.5F, 0.4F))
-            .spawnRestriction(SpawnRestriction.Location.ON_GROUND, Heightmap.Type.MOTION_BLOCKING, PoisonDartFrogEntity::canMobSpawn)
+            .spawnRestriction(SpawnLocationTypes.ON_GROUND, Heightmap.Type.MOTION_BLOCKING, PoisonDartFrogEntity::canMobSpawn)
             .build();
     public static final EntityType<PoisonDartEntity> POISON_DART = FabricEntityTypeBuilder.<PoisonDartEntity>create(SpawnGroup.MISC, PoisonDartEntity::new)
             .dimensions(EntityDimensions.changing(0.5f, 0.5f))
             .trackRangeBlocks(4)
             .trackedUpdateRate(20)
             .build();
-    public static final Logger LOGGER = LogManager.getLogger(MODID);
+    public static final Logger LOGGER = LoggerFactory.getLogger(MODID);
     // ITEMS
     public static Item POISON_DART_FROG_SPAWN_EGG;
     public static PoisonDartFrogBowlItem BLUE_POISON_DART_FROG_BOWL;
@@ -116,7 +114,7 @@ public class PickYourPoison implements ModInitializer {
     public static final SoundEvent ITEM_POISON_DART_THROW = SoundEvent.of(id("item.poison_dart.throw"));
 
     public static Identifier id(String path) {
-        return new Identifier(MODID, path);
+        return Identifier.of(MODID, path);
     }
 
     private static <T extends Entity> void registerEntity(String name, EntityType<T> entityType) {
@@ -131,30 +129,40 @@ public class PickYourPoison implements ModInitializer {
     public static Item registerDartItem(String name, Item item) {
         registerItem(name, item);
 
-        DispenserBlock.registerBehavior(item, new ProjectileDispenserBehavior() {
+        DispenserBlock.registerBehavior(item, new ItemDispenserBehavior() {
             @Override
-            protected ProjectileEntity createProjectile(World world, Position position, ItemStack itemStack) {
-                PoisonDartEntity throwingDart = new PoisonDartEntity(world, position.getX(), position.getY(), position.getZ());
+            public ItemStack dispenseSilently(BlockPointer pointer, ItemStack itemStack) {
+                World world = pointer.world();
+                Direction direction = pointer.state().get(DispenserBlock.FACING);
+                Position position = ProjectileItem.Settings.DEFAULT.positionFunction().getDispensePosition(pointer, direction);
+
+                PoisonDartEntity throwingDart = new PoisonDartEntity(world, position.getX(), position.getY(), position.getZ(), itemStack);
+                world.spawnEntity(throwingDart);
+
+                float uncertainty = 6.0F;
+                float power = 1.1F;
+
+                throwingDart.setVelocity(direction.getOffsetX(), direction.getOffsetY(), direction.getOffsetZ(), power, uncertainty);
+                throwingDart.pickupType = PersistentProjectileEntity.PickupPermission.ALLOWED;
                 throwingDart.setDamage(throwingDart.getDamage());
                 throwingDart.setItem(itemStack);
                 StatusEffectInstance statusEffectInstance = ((ThrowingDartItem) itemStack.getItem()).getStatusEffectInstance();
                 if (statusEffectInstance != null) {
                     StatusEffectInstance potion = new StatusEffectInstance(statusEffectInstance);
                     throwingDart.addEffect(potion);
-                    throwingDart.setColor(potion.getEffectType().getColor());
+                    throwingDart.setColor(potion.getEffectType().value().getColor());
                 }
 
                 itemStack.decrement(1);
-                return throwingDart;
+                return itemStack;
             }
         });
 
         return item;
     }
 
-    private static <T extends StatusEffect> T registerStatusEffect(String name, T effect) {
-        Registry.register(Registries.STATUS_EFFECT, id(name), effect);
-        return effect;
+    private static RegistryEntry<StatusEffect> registerStatusEffect(String name, StatusEffect effect) {
+        return Registry.registerReference(Registries.STATUS_EFFECT, id(name), effect);
     }
 
     public static PoisonDartFrogBowlItem[] getAllFrogBowls() {
@@ -180,8 +188,6 @@ public class PickYourPoison implements ModInitializer {
     // INIT
     @Override
     public void onInitialize() {
-        GeckoLib.initialize();
-
         // FROGGY COSMETICS
 //        ServerLifecycleEvents.SERVER_STARTING.register(server -> new FroggyPlayerListLoaderThread().start());
 //        ServerLifecycleEvents.SERVER_STOPPING.register(server -> FROGGY_PLAYERS.clear());
@@ -199,14 +205,14 @@ public class PickYourPoison implements ModInitializer {
         POISON_DART_FROG_SPAWN_EGG = registerItem("poison_dart_frog_spawn_egg", new SpawnEggItem(POISON_DART_FROG, 0x5BBCF4, 0x22286B, (new Item.Settings())));
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.SPAWN_EGGS).register((entries) -> entries.add(POISON_DART_FROG_SPAWN_EGG));
 
-        BLUE_POISON_DART_FROG_BOWL = registerItem("blue_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1), id("textures/entity/blue.png")));
-        GOLDEN_POISON_DART_FROG_BOWL = registerItem("golden_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1), id("textures/entity/golden.png")));
-        GREEN_POISON_DART_FROG_BOWL = registerItem("green_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1), id("textures/entity/green.png")));
-        ORANGE_POISON_DART_FROG_BOWL = registerItem("orange_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1), id("textures/entity/orange.png")));
-        CRIMSON_POISON_DART_FROG_BOWL = registerItem("crimson_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1), id("textures/entity/crimson.png")));
-        RED_POISON_DART_FROG_BOWL = registerItem("red_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1), id("textures/entity/red.png")));
-        LUXALAMANDER_BOWL = registerItem("luxalamander_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).rarity(Rarity.RARE), id("textures/entity/luxintrus.png")));
-        RANA_BOWL = registerItem("rana_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).rarity(Rarity.RARE), id("textures/entity/rana.png")));
+        BLUE_POISON_DART_FROG_BOWL = registerItem("blue_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).food(foodComponent()), id("textures/entity/blue.png")));
+        GOLDEN_POISON_DART_FROG_BOWL = registerItem("golden_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).food(foodComponent()), id("textures/entity/golden.png")));
+        GREEN_POISON_DART_FROG_BOWL = registerItem("green_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).food(foodComponent()), id("textures/entity/green.png")));
+        ORANGE_POISON_DART_FROG_BOWL = registerItem("orange_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).food(foodComponent()), id("textures/entity/orange.png")));
+        CRIMSON_POISON_DART_FROG_BOWL = registerItem("crimson_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).food(foodComponent()), id("textures/entity/crimson.png")));
+        RED_POISON_DART_FROG_BOWL = registerItem("red_poison_dart_frog_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).food(foodComponent()), id("textures/entity/red.png")));
+        LUXALAMANDER_BOWL = registerItem("luxalamander_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).rarity(Rarity.RARE).food(foodComponent()), id("textures/entity/luxintrus.png")));
+        RANA_BOWL = registerItem("rana_bowl", new PoisonDartFrogBowlItem((new Item.Settings()).maxCount(1).rarity(Rarity.RARE).food(foodComponent()), id("textures/entity/rana.png")));
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.FOOD_AND_DRINK).register((entries) -> entries.addAll(Stream.of(
                 BLUE_POISON_DART_FROG_BOWL,
                 GOLDEN_POISON_DART_FROG_BOWL,
@@ -218,12 +224,12 @@ public class PickYourPoison implements ModInitializer {
                 RANA_BOWL
         ).map(Item::getDefaultStack).toList()));
         THROWING_DART = registerDartItem("throwing_dart", new ThrowingDartItem((new Item.Settings()).maxCount(64), null));
-        COMATOSE_POISON_DART = registerDartItem("comatose_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance(PickYourPoison.COMATOSE, 100))); // 5s
-        BATRACHOTOXIN_POISON_DART = registerDartItem("batrachotoxin_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance(PickYourPoison.BATRACHOTOXIN, 80))); // 4s
-        NUMBNESS_POISON_DART = registerDartItem("numbness_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance(PickYourPoison.NUMBNESS, 200))); // 10s
-        VULNERABILITY_POISON_DART = registerDartItem("vulnerability_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance(PickYourPoison.VULNERABILITY, 200))); // 10s
-        TORPOR_POISON_DART = registerDartItem("torpor_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance(PickYourPoison.TORPOR, 200))); // 10s
-        STIMULATION_POISON_DART = registerDartItem("stimulation_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance(PickYourPoison.STIMULATION, 600))); // 30s
+        COMATOSE_POISON_DART = registerDartItem("comatose_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance((PickYourPoison.COMATOSE), 100))); // 5s
+        BATRACHOTOXIN_POISON_DART = registerDartItem("batrachotoxin_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance((PickYourPoison.BATRACHOTOXIN), 80))); // 4s
+        NUMBNESS_POISON_DART = registerDartItem("numbness_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance((PickYourPoison.NUMBNESS), 200))); // 10s
+        VULNERABILITY_POISON_DART = registerDartItem("vulnerability_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance((PickYourPoison.VULNERABILITY), 200))); // 10s
+        TORPOR_POISON_DART = registerDartItem("torpor_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance((PickYourPoison.TORPOR), 200))); // 10s
+        STIMULATION_POISON_DART = registerDartItem("stimulation_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance((PickYourPoison.STIMULATION), 600))); // 30s
         BLINDNESS_POISON_DART = registerDartItem("blindness_poison_dart", new ThrowingDartItem((new Item.Settings()).maxCount(1), new StatusEffectInstance(StatusEffects.BLINDNESS, 200))); // 10s
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.COMBAT).register((entries) -> entries.addAll(Stream.of(
                 THROWING_DART,
@@ -250,11 +256,15 @@ public class PickYourPoison implements ModInitializer {
         // TICK
         ServerTickEvents.END_WORLD_TICK.register(world -> {
             for (ServerPlayerEntity player : world.getPlayers()) {
-                if (player.hasStatusEffect(TORPOR) && (player.age % (100 / (MathHelper.clamp(player.getStatusEffect(TORPOR).getAmplifier() + 1, 1, 20))) == 0)) {
+                if (player.hasStatusEffect((TORPOR)) && (player.age % (100 / (MathHelper.clamp(player.getStatusEffect((TORPOR)).getAmplifier() + 1, 1, 20))) == 0)) {
                     player.getHungerManager().add(1, 0);
                 }
             }
         });
+    }
+
+    private static FoodComponent foodComponent() {
+        return new FoodComponent.Builder().alwaysEdible().build();
     }
 
 //    private static class FroggyPlayerListLoaderThread extends Thread {
@@ -273,7 +283,8 @@ public class PickYourPoison implements ModInitializer {
 //                    for (Object o : JsonReader.readJsonFromUrl(FROGGY_PLAYERS_URL).toList()) {
 //                        FROGGY_PLAYERS.add(UUID.fromString((String) o));
 //                    }
-////                    System.out.println(FROGGY_PLAYERS);
+
+    /// /                    System.out.println(FROGGY_PLAYERS);
 //                }
 //            } catch (IOException e) {
 //                LOGGER.error("Failed to load froggy list.");
@@ -288,7 +299,8 @@ public class PickYourPoison implements ModInitializer {
         public static List<UUID> readJsonFromUrl(String url) throws IOException {
             try (InputStream is = new URL(url).openStream()) {
                 BufferedReader rd = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-                return GSON.fromJson(rd, new TypeToken<>() {});
+                return GSON.fromJson(rd, new TypeToken<>() {
+                });
             }
         }
     }
