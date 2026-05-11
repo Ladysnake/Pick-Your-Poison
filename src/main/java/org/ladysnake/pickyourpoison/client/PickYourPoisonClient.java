@@ -1,8 +1,5 @@
 package org.ladysnake.pickyourpoison.client;
 
-import ladysnake.satin.api.event.ShaderEffectRenderCallback;
-import ladysnake.satin.api.managed.ManagedShaderEffect;
-import ladysnake.satin.api.managed.ShaderEffectManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
@@ -12,17 +9,22 @@ import org.ladysnake.pickyourpoison.client.render.entity.PoisonDartEntityRendere
 import org.ladysnake.pickyourpoison.client.render.entity.PoisonDartFrogEntityRenderer;
 import org.ladysnake.pickyourpoison.client.render.model.FrogOnHeadModel;
 import org.ladysnake.pickyourpoison.common.PickYourPoison;
+import org.ladysnake.satin.api.event.ShaderEffectRenderCallback;
+import org.ladysnake.satin.api.managed.ManagedShaderEffect;
+import org.ladysnake.satin.api.managed.ShaderEffectManager;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static org.ladysnake.pickyourpoison.common.PickYourPoison.FROGGY_PLAYERS;
+
 public class PickYourPoisonClient implements ClientModInitializer {
     public static final ArrayList<UUID> FROGGY_PLAYERS_CLIENT = new ArrayList<>();
-    private static final String FROGGY_PLAYERS_URL = "https://doctor4t.ladysnake.org/pyp-data";
+    public static final String FROGGY_PLAYERS_URL = "https://doctor4t.ladysnake.org/pyp-data";
     private static final ManagedShaderEffect BLACK_SCREEN = ShaderEffectManager.getInstance()
-            .manage(new Identifier("pickyourpoison", "shaders/post/blackscreen.json"));
+            .manage(Identifier.of("pickyourpoison", "shaders/post/blackscreen.json"));
 
     @Override
     public void onInitializeClient() {
@@ -46,7 +48,6 @@ public class PickYourPoisonClient implements ClientModInitializer {
             TrinketsCompat.registerFrogTrinketRenderers(PickYourPoison.getAllFrogBowls());
         }
     }
-
     private static class ClientFroggyPlayerListLoaderThread extends Thread {
         public ClientFroggyPlayerListLoaderThread() {
             setName("Pick Your Poison Equippable Frogs Thread");
@@ -57,9 +58,9 @@ public class PickYourPoisonClient implements ClientModInitializer {
         public void run() {
             try {
                 List<UUID> list = PickYourPoison.JsonReader.readJsonFromUrl(FROGGY_PLAYERS_URL);
-                synchronized (FROGGY_PLAYERS_CLIENT) {
-                    FROGGY_PLAYERS_CLIENT.clear();
-                    FROGGY_PLAYERS_CLIENT.addAll(list);
+                synchronized (FROGGY_PLAYERS) {
+                    FROGGY_PLAYERS.clear();
+                    FROGGY_PLAYERS.addAll(list);
                 }
             } catch (IOException e) {
                 PickYourPoison.LOGGER.error("Failed to load froggy list.");
@@ -67,5 +68,4 @@ public class PickYourPoisonClient implements ClientModInitializer {
         }
 
     }
-
 }
